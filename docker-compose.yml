@@ -1,0 +1,68 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: file_upload_db
+    restart: unless-stopped
+    ports:
+      - '${DB_PORT:-5433}:5432'
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-file_upload}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-postgres}']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  clamav:
+    image: clamav/clamav:latest
+    container_name: file_upload_clamav
+    restart: unless-stopped
+    ports:
+      - '${CLAMAV_PORT:-3310}:3310'
+    volumes:
+      - clamav-db:/var/lib/clamav
+    healthcheck:
+      test: ['CMD', 'clamdscan', '--ping', '3']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  app:
+    build: .
+    container_name: file_upload_app
+    restart: unless-stopped
+    ports:
+      - '${PORT:-3000}:${PORT:-3000}'
+    environment:
+      PORT: ${PORT:-3000}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_NAME: ${DB_NAME:-file_upload}
+      DB_SYNCHRONIZE: ${DB_SYNCHRONIZE:-true}
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: 3310
+      CLAMAV_TIMEOUT: ${CLAMAV_TIMEOUT:-60000}
+      STORAGE_LIMIT_MB: ${STORAGE_LIMIT_MB:-500}
+      THROTTLE_SHORT_TTL: ${THROTTLE_SHORT_TTL:-1000}
+      THROTTLE_SHORT_LIMIT: ${THROTTLE_SHORT_LIMIT:-10}
+      THROTTLE_MEDIUM_TTL: ${THROTTLE_MEDIUM_TTL:-60000}
+      THROTTLE_MEDIUM_LIMIT: ${THROTTLE_MEDIUM_LIMIT:-100}
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  uploads:
+  clamav-db:
